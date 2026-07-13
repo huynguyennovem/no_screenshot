@@ -524,6 +524,17 @@ public class IOSNoScreenshotPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
         print("Screenshot detected")
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         updateSharedPreferencesState(IOSNoScreenshotPlugin.screenshotPathPlaceholder, timestamp: nowMs)
+        // Deliver this event to Flutter immediately rather than waiting for the
+        // ~1s poll in screenshotStream(). Taking a screenshot also briefly
+        // resigns the app active, which fires handleWillResignActive() ->
+        // persistState() -> updateSharedPreferencesState("") and resets
+        // was_screenshot_taken back to false. Without an immediate emit, that
+        // reset clobbers the detection before the poll ever runs, so Flutter
+        // never sees the screenshot (works on Android, silently drops on iOS).
+        if let sink = eventSink {
+            sink(lastSharedPreferencesState)
+            hasSharedPreferencesChanged = false
+        }
     }
 
     private func updateScreenshotState(isScreenshotBlocked: Bool) {
